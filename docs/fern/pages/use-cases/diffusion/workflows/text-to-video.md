@@ -737,6 +737,16 @@ curl http://localhost:8000/v1/videos/sync \
   }'
 ```
 
+## Serve an unmodified `sglang serve`
+
+Dynamo can also serve video from SGLang's own diffusion server (`sglang serve --model-type diffusion`), started with its usual command. That server has no gRPC API, so these workers use its video API:
+
+- **Video sidecar.** `python -m dynamo.sglang.sidecar --video --grpc-endpoint http://127.0.0.1:30000` runs on CPU beside the server, registers the model the server serves, and drives the server's `/v1/videos` API. A frontend started with `--direct --direct-backend sglang-video --engine-url http://127.0.0.1:30000` runs the same engine itself, without a sidecar.
+- **Attached sidecar.** `python -m dynamo.sglang.video_attach --sglang-url http://127.0.0.1:30000 -- serve <the server's arguments>` runs SGLang's own video request handler in the sidecar and hands each job to the server's scheduler over the scheduler's socket, skipping the server's HTTP layer. Give `sglang serve` and the sidecar the same `--scheduler-port`; they must run on one host from the same SGLang build. In this mode jobs report no progress, and cancelling a request does not stop a job that is already running.
+- **In-process worker.** `python -m dynamo.sglang.video_inproc -- serve <sglang serve arguments>` runs SGLang's diffusion runtime inside the Dynamo worker, with the settings `sglang serve` would use, and no SGLang HTTP server.
+
+With the frontend's [video jobs](../../../reference/components/frontend-configuration.mdx#video-jobs) on, these workers name each job with SGLang's job id and report its progress. Set `DYN_VIDEO_JOBS_FILE_ROOT` to a directory that holds SGLang's output directory, on the same host, to hand each video to the frontend as a file instead of base64. The workers send SGLang the request's OpenAI fields and its other top-level fields as they are. They do not map the `nvext` generation settings, so send SGLang's own field names, such as `num_frames` or `num_inference_steps`, at the top level.
+
 ## See Also
 
 - [Image-to-Video with SGLang](image-to-video.md#sglang)
